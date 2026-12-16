@@ -1,0 +1,36 @@
+import {chromium} from 'playwright'
+import fs from 'node:fs'
+const b=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'})
+const p=await b.newPage({viewport:{width:1350,height:790},deviceScaleFactor:1.2})
+p.setDefaultTimeout(5000)
+p.on('pageerror',console.error)
+await p.goto(new URL('./index.html',import.meta.url).href)
+const shot=(loc,name)=>loc.screenshot({path:'lab3/'+name+'.png'})
+const nav=i=>p.locator('nav button').nth(i).click()
+const data=JSON.parse(fs.readFileSync('lab3/data.json'))
+await nav(2)
+await shot(p.locator('.card').first(),'links')
+await nav(0)
+for(let i=0;i<5;i++){
+ await p.selectOption('#preset','trial'+i)
+ await p.evaluate(()=>window.scrollTo(0,0))
+ await shot(p,'form'+i)
+ await p.locator('.primary').first().click()
+ const values=await p.locator('.plans tbody tr').first().locator('td').allTextContents().catch(()=>[])
+ await p.locator('.plans').waitFor()
+ const actual=await p.locator('.plans tbody tr').first().locator('td').allTextContents()
+ console.log(i,actual)
+ for(let k=0;k<2;k++)if(Math.abs(Number(actual[k+1].replace(',','.'))-data.trials[i][k].at(-1).values[0])>1e-6)throw Error('mismatch')
+ await shot(p.locator('.plans'),'plans'+i)
+ await shot(p.locator('.card').filter({hasText:'Характеристики во времени'}).first(),'curve'+i)
+ if(!i)await shot(p.locator('.card').last(),'fak')
+ for(let j=0;j<5;j++){
+ await p.locator('.snapshot-controls button').nth(j).click()
+ await shot(p.locator('.classic-radar'),'r'+i+j)
+ }
+}
+await p.selectOption('[aria-label="Сравнить показатель"]','27')
+const dl=p.waitForEvent('download')
+await p.getByText('Скачать оба плана').click()
+console.log(fs.readFileSync(await (await dl).path(),'utf8').split('\n').length)
+await b.close()
